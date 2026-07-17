@@ -189,9 +189,8 @@ export async function getCaseVerdict(client: ReturnType<typeof createClient>, ve
 export async function getReviewNotes(
   client: ReturnType<typeof createClient>,
   caseId: number,
-  requester: string,
 ) {
-  return readContract(client, "get_review_notes", [caseId, requester]);
+  return readContract(client, "get_review_notes", [caseId]);
 }
 
 export async function getWalletActivity(client: ReturnType<typeof createClient>, owner: string) {

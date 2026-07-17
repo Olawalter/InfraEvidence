@@ -46,7 +46,7 @@ export default function CaseRoomPage() {
         return;
       }
 
-      const rawNotes = await getReviewNotes(cl, Number(caseId), address);
+      const rawNotes = await getReviewNotes(cl, Number(caseId));
       setNotes((rawNotes as unknown as ReviewNote[]) ?? []);
     } catch (err) {
       console.error(err);

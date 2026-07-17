@@ -242,6 +242,7 @@ class SpanProtocol(gl.Contract):
             "created_at":                     now,
             "submitted_at":                   now,
             "latest_verdict_id":              0,
+            "latest_manual_verdict_id":       0,
         }
         self._cases[str(case_id)] = json.dumps(case)
 
@@ -316,9 +317,9 @@ class SpanProtocol(gl.Contract):
         return note_id
 
     @gl.public.view
-    def get_review_notes(self, case_id: int, requester: str) -> list:
+    def get_review_notes(self, case_id: int) -> list:
         c    = self._load_case(case_id)
-        is_owner = requester == c["owner"]
+        is_owner = str(gl.message.sender_address) == c["owner"]
         note_ids = json.loads(self._notes_by_case.get(str(case_id), "[]"))
         result = []
         for nid in note_ids:
@@ -505,6 +506,7 @@ class SpanProtocol(gl.Contract):
         verdict = {
             "verdict_id":               verdict_id,
             "case_id":                  case_id,
+            "source":                   "consensus",
             "case_classification":      result["case_classification"],
             "risk_tier":                result["risk_tier"],
             "urgency":                  result["urgency"],
@@ -557,6 +559,7 @@ class SpanProtocol(gl.Contract):
         verdict = {
             "verdict_id":               verdict_id,
             "case_id":                  case_id,
+            "source":                   "manual",
             "case_classification":      case_classification,
             "risk_tier":                risk_tier,
             "urgency":                  urgency,
@@ -571,7 +574,9 @@ class SpanProtocol(gl.Contract):
         }
         self._verdicts[str(verdict_id)] = json.dumps(verdict)
 
-        c["latest_verdict_id"] = verdict_id
+        # Manual verdicts are stored separately — they do NOT overwrite
+        # latest_verdict_id so they cannot masquerade as consensus results.
+        c["latest_manual_verdict_id"] = verdict_id
         self._cases[str(case_id)] = json.dumps(c)
 
         return verdict_id
@@ -582,7 +587,10 @@ class SpanProtocol(gl.Contract):
 
     @gl.public.view
     def get_case(self, case_id: int) -> dict:
-        return self._load_case(case_id)
+        c = self._load_case(case_id)
+        if str(gl.message.sender_address) != c["owner"]:
+            c.pop("private_evidence_commitment_hash", None)
+        return c
 
     @gl.public.view
     def get_public_cases(self) -> list:
@@ -599,12 +607,17 @@ class SpanProtocol(gl.Contract):
 
     @gl.public.view
     def get_cases_by_owner(self, owner: str) -> list:
+        caller = str(gl.message.sender_address)
         case_ids = json.loads(self._cases_by_owner.get(owner, "[]"))
         result   = []
         for cid in case_ids:
             raw = self._cases.get(str(cid), "")
-            if raw != "":
-                result.append(json.loads(raw))
+            if raw == "":
+                continue
+            c = json.loads(raw)
+            if caller != owner:
+                c.pop("private_evidence_commitment_hash", None)
+            result.append(c)
         return result
 
     @gl.public.view

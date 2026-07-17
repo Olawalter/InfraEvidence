@@ -73,6 +73,7 @@ export interface InfrastructureCase {
   created_at: number;
   submitted_at: number;
   latest_verdict_id: number;
+  latest_manual_verdict_id: number;
 }
 
 export interface ReviewNote {
@@ -88,6 +89,7 @@ export interface ReviewNote {
 export interface InfrastructureVerdict {
   verdict_id: number;
   case_id: number;
+  source: "consensus" | "manual";
   case_classification: CaseClassification;
   risk_tier: RiskTier;
   urgency: Urgency;

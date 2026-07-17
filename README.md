@@ -2,7 +2,8 @@
 
 > A decentralized infrastructure reporting and AI classification protocol built on [GenLayer](https://genlayer.com). Citizens, engineers, and civic watchdogs submit evidence of infrastructure issues — potholes, structural failures, flooding, contractor claim disputes — and GenLayer's validator network reaches AI consensus on severity, urgency, and required action.
 
-Live contract: [`0x09CCBF0302507F546D5A490ad0cBC49c20316173`](https://explorer-studio.genlayer.com/address/0x09CCBF0302507F546D5A490ad0cBC49c20316173) on **StudioNet (Chain ID 61999)**
+**Live app:** [span-infra-evidence.vercel.app](https://span-infra-evidence.vercel.app)
+**Live contract:** [`0x11cCBAE5C2192c1F59d3d8622cd5a6b803C8900c`](https://explorer-studio.genlayer.com/address/0x11cCBAE5C2192c1F59d3d8622cd5a6b803C8900c) on **StudioNet (Chain ID 61999)**
 
 ---
 
@@ -16,24 +17,56 @@ You submit a case. You attach evidence — URLs, images, PDF reports, agency upd
 
 ---
 
-## GenLayer Capabilities Used
+## Live Test Results
 
-This project exercises a broad set of GenLayer Intelligent Contract primitives:
+End-to-end test run against the deployed contract on StudioNet — Case #1.
+
+**Case submitted:** Severe pothole cluster on Awolowo Road, Ikoyi, Lagos State
+**Submission tx:** [`0x0588079f`](https://explorer-studio.genlayer.com/tx/0x0588079f673b85fb93a40231e24cfd3b43742315c420c59bc62e3e77f8dce372)
+**Verdict tx:** [`0xc611fc4a`](https://explorer-studio.genlayer.com/tx/0xc611fc4a3b577f567824096beecd3e7e1a1c37fbb76c0d673c7266982a9bf5bc)
+**View case:** [span-infra-evidence.vercel.app/cases/1](https://span-infra-evidence.vercel.app/cases/1)
+
+```
+source                     : consensus
+case_classification        : urgent_action
+risk_tier                  : high
+urgency                    : urgent
+evidence_quality           : medium
+milestone_confidence       : not_applicable
+public_update_alignment    : unclear
+specialist_inspection_need : required
+required_action            : escalate_to_agency
+confidence                 : 82
+
+Rationale: Reported cluster of 7 deep potholes over a defined stretch,
+vehicle damage in 48 hours, and swerving into oncoming traffic indicate
+high road hazard. Evidence is limited by lack of photos, so quality is
+medium and agency inspection is required.
+```
+
+All security controls verified in the same test run:
+- Private evidence hash visible to owner, stripped for all other callers ✓
+- Verdict carries `source: consensus` — manual verdicts cannot overwrite the consensus result ✓
+- Review notes gated by `gl.message.sender_address`, not by caller-supplied string ✓
+
+---
+
+## GenLayer Capabilities Used
 
 | Capability | How Span Uses It |
 |---|---|
 | `gl.nondet.exec_prompt` | Calls the LLM with a structured infrastructure classification prompt inside the non-deterministic block |
 | `gl.vm.run_nondet_unsafe` | Runs the leader/validator consensus pattern — leader produces the verdict, each validator independently re-runs `leader_fn()` and confirms all 8 canonical fields match |
 | `gl.nondet.web.get(url)` | Each validator node independently fetches live web evidence from submitted public URLs (HTTP 200 only; failures silently skipped to preserve consensus integrity) |
-| `gl.message.sender_address` | Stores the EIP-55 checksummed wallet address as case owner; enforces owner-only write access on verdict requests, notes, withdraw, and archive |
+| `gl.message.sender_address` | Stores the EIP-55 checksummed wallet address as case owner; enforces owner-only write access and gates private data in view methods |
 | `@gl.public.write` | All state-mutating methods (submit, verdict, notes, withdraw, archive) |
-| `@gl.public.view` | All read methods (get_case, get_public_cases, get_cases_by_owner, get_wallet_activity, etc.) |
+| `@gl.public.view` | All read methods — access-controlled using `gl.message.sender_address` to strip private fields for non-owners |
 | `TreeMap[str, str]` | Primary storage for cases, verdicts, and notes — keyed by string ID |
 | `u64` | Auto-incrementing counters for case IDs, verdict IDs, and note IDs |
 
-### Consensus Pattern Detail
+### Consensus Pattern
 
-`request_infrastructure_verdict` uses `gl.vm.run_nondet_unsafe` with a **partial field matching** strategy (Pattern 1):
+`request_infrastructure_verdict` uses `gl.vm.run_nondet_unsafe` with **partial field matching** (Pattern 1):
 
 ```python
 def validator_fn(leader_result) -> bool:
@@ -44,7 +77,34 @@ def validator_fn(leader_result) -> bool:
     return True
 ```
 
-The `short_reason` and `confidence` fields are excluded from consensus — only the 8 classification fields must agree, making consensus realistic while preserving interpretive diversity in prose.
+`short_reason` and `confidence` are excluded from consensus — only the 8 classification fields must agree, making consensus realistic while tolerating natural LLM variance in prose.
+
+### Verdict Provenance
+
+Every verdict carries a `source` field:
+- `"consensus"` — produced by `gl.vm.run_nondet_unsafe`, written by `request_infrastructure_verdict`
+- `"manual"` — produced by `store_infrastructure_verdict`, stored in `latest_manual_verdict_id`
+
+The two are fully separated. A case owner cannot overwrite `latest_verdict_id` with a manual entry.
+
+### Access Control in View Methods
+
+`get_case`, `get_cases_by_owner`, and `get_review_notes` all use `gl.message.sender_address` to gate access:
+
+```python
+@gl.public.view
+def get_case(self, case_id: int) -> dict:
+    c = self._load_case(case_id)
+    if str(gl.message.sender_address) != c["owner"]:
+        c.pop("private_evidence_commitment_hash", None)
+    return c
+
+@gl.public.view
+def get_review_notes(self, case_id: int) -> list:
+    c = self._load_case(case_id)
+    is_owner = str(gl.message.sender_address) == c["owner"]
+    # visibility-gated: public / shared (owner only) / owner_only (owner only)
+```
 
 ---
 
@@ -53,7 +113,7 @@ The `short_reason` and `confidence` fields are excluded from consensus — only 
 ```
 ┌──────────────────────────────────────┐
 │           Next.js 14 Frontend        │
-│  TypeScript · TailwindCSS · shadcn   │
+│  TypeScript · TailwindCSS            │
 │                                      │
 │  EIP-6963 wallet detection           │
 │  EIP-1193 injected provider          │
@@ -71,11 +131,11 @@ The `short_reason` and `confidence` fields are excluded from consensus — only 
 │  │  request_infrastructure_verdict  ││  ← triggers AI consensus
 │  │    └─ gl.vm.run_nondet_unsafe    ││
 │  │         ├─ leader_fn()           ││  ← gl.nondet.exec_prompt
-│  │         │    └─ gl.nondet.web.get││  ← live URL fetching
+│  │         │    └─ gl.nondet.web.get││  ← live URL fetching per validator
 │  │         └─ validator_fn()        ││  ← each validator re-runs leader
 │  │  add_review_note                 ││
 │  │  withdraw_case / archive_case    ││
-│  │  get_* (view methods)            ││
+│  │  get_* (view — sender-gated)     ││
 │  └──────────────────────────────────┘│
 └──────────────────────────────────────┘
 ```
@@ -88,9 +148,9 @@ The `short_reason` and `confidence` fields are excluded from consensus — only 
 
 | Method | Access | Description |
 |---|---|---|
-| `submit_case(...)` | Any wallet | Submit a new infrastructure case with title, type, evidence URLs, location, etc. Returns `case_id` |
-| `request_infrastructure_verdict(case_id)` | Case owner | Triggers GenLayer AI consensus. Validators independently classify the case and write a verdict |
-| `store_infrastructure_verdict(case_id, ...)` | Case owner | Manually store a pre-formed verdict (for testing or override scenarios) |
+| `submit_case(...)` | Any wallet | Submit a new infrastructure case. Returns `case_id` |
+| `request_infrastructure_verdict(case_id)` | Case owner | Triggers GenLayer AI consensus. Validators independently classify and write a `source: consensus` verdict |
+| `store_infrastructure_verdict(case_id, ...)` | Case owner | Store a manual verdict into `latest_manual_verdict_id` — never overwrites the consensus result |
 | `add_review_note(case_id, type, summary, visibility)` | Case owner | Add reviewer comment, missing evidence flag, contractor claim, agency update, or operational note |
 | `withdraw_case(case_id)` | Case owner | Mark case as withdrawn |
 | `archive_case(case_id)` | Case owner | Archive a resolved or closed case |
@@ -99,17 +159,15 @@ The `short_reason` and `confidence` fields are excluded from consensus — only 
 
 | Method | Description |
 |---|---|
-| `get_case(case_id)` | Full case object by ID |
-| `get_public_cases()` | All active public cases (sanitized — no private fields) |
-| `get_cases_by_owner(owner)` | All cases owned by a wallet address |
-| `get_case_verdict(verdict_id)` | Full verdict object by ID |
-| `get_review_notes(case_id, requester)` | Notes visible to the requester (visibility-gated) |
+| `get_case(case_id)` | Case object — `private_evidence_commitment_hash` stripped for non-owners |
+| `get_public_cases()` | All active public cases (sanitized fields only) |
+| `get_cases_by_owner(owner)` | Owner's cases — private hash stripped if caller ≠ owner |
+| `get_case_verdict(verdict_id)` | Full verdict object including `source` field |
+| `get_review_notes(case_id)` | Notes filtered by visibility, gated on `gl.message.sender_address` |
 | `get_wallet_activity(owner)` | Compact activity feed for a wallet |
 | `get_admin_monitor_stats()` | System-wide stats: total cases, status distribution, risk distribution |
 
 ### Verdict Fields (8 Canonical)
-
-Every finalized verdict carries:
 
 | Field | Values |
 |---|---|
@@ -122,7 +180,7 @@ Every finalized verdict carries:
 | `specialist_inspection_need` | `not_needed`, `recommended`, `required`, `emergency_required`, `unclear` |
 | `required_action` | `none`, `monitor_condition`, `request_more_evidence`, `schedule_routine_maintenance`, `schedule_specialist_inspection`, `escalate_to_agency`, `escalate_emergency`, `verify_contractor_claim`, `dispute_public_completion_claim`, `update_public_report`, `block_completion_status`, `reopen_milestone_review`, `provide_location_details` |
 | `confidence` | Integer 0–100 |
-| `short_reason` | Max 300-char rationale (not part of consensus — prose only) |
+| `short_reason` | Max 300-char rationale (excluded from consensus) |
 
 ---
 
@@ -145,9 +203,9 @@ Every finalized verdict carries:
 
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 14 (App Router) |
+| Framework | Next.js 16 (App Router) |
 | Language | TypeScript |
-| Styling | TailwindCSS with custom design system (control-room UI aesthetic) |
+| Styling | TailwindCSS with custom design system |
 | UI Primitives | Radix UI / shadcn-style components |
 | Icons | Lucide React |
 | Blockchain Client | genlayer-js 1.1.8 |
@@ -164,7 +222,7 @@ Every finalized verdict carries:
 
 - Node.js 18+
 - A GenLayer-compatible wallet (e.g., MetaMask configured for StudioNet)
-- GEN tokens on StudioNet (available from the GenLayer faucet)
+- GEN tokens on StudioNet (from the [GenLayer faucet](https://studio.genlayer.com/faucet))
 
 ### Installation
 
@@ -176,10 +234,10 @@ npm install
 
 ### Environment
 
-Create a `.env.local` file in the project root:
+Create `.env.local` in the project root:
 
 ```env
-NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS=0x09CCBF0302507F546D5A490ad0cBC49c20316173
+NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS=0x11cCBAE5C2192c1F59d3d8622cd5a6b803C8900c
 NEXT_PUBLIC_GENLAYER_RPC_URL=https://studio.genlayer.com/api
 NEXT_PUBLIC_GENLAYER_EXPLORER_URL=https://explorer-studio.genlayer.com
 ```
@@ -206,41 +264,23 @@ Add GenLayer StudioNet to your wallet:
 
 ---
 
-## Deploying the Contract
+## Scripts
 
-The contract source lives at `contract/span.py`. To redeploy:
+### Deploy Contract
 
-1. Open [GenLayer Studio](https://studio.genlayer.com)
-2. Paste the contents of `contract/span.py`
-3. Deploy and copy the new address
-4. Update `NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS` in `.env.local`
+```bash
+node scripts/deploy.mjs <PRIVATE_KEY>
+```
 
----
+Deploys `contract/span.py` to StudioNet, polls until confirmed, and writes the new address to `.env.local`.
 
-## Usage Walkthrough
+### E2E Test
 
-### Submit a Case
+```bash
+node scripts/e2e-test.mjs <PRIVATE_KEY>
+```
 
-1. Connect your wallet (click **Connect Wallet** in the nav)
-2. Navigate to `/create`
-3. Fill in: title, infrastructure type, issue category, review focus, location, reported condition, public evidence URLs (optional), visibility mode
-4. Submit — your wallet signs the transaction and pays GEN gas
-5. Case appears in `/dashboard` and `/activity`
-
-### Request a Verdict
-
-1. Open a case you own from `/dashboard`
-2. Click **Request GenLayer Verdict**
-3. The transaction triggers `request_infrastructure_verdict` on-chain
-4. GenLayer validators (5 by default) independently:
-   - Fetch live web content from your evidence URLs (HTTP 200 only)
-   - Run the classification prompt with `gl.nondet.exec_prompt`
-   - Compare all 8 canonical fields for consensus
-5. Once finalized (typically 1–3 minutes on StudioNet), the verdict panel populates with the 8 fields, confidence score, and rationale
-
-### Read a Verdict (no wallet needed)
-
-Any case page is publicly readable. Connect is required only for writes.
+Runs the full flow against the live contract: submit case → finalize → add review note → request verdict → finalize → read verdict and verify all 8 fields. Prints each step with tx hashes and explorer links.
 
 ---
 
@@ -252,11 +292,11 @@ Infrastructure disputes are adversarial. A contractor claims completion; residen
 
 **Why web fetching in the validator?**
 
-Each GenLayer validator node independently fetches the submitted evidence URLs (`gl.nondet.web.get`). If the content at those URLs is consistent across nodes (which it will be for real agency reports and contractor portals), the consensus is enriched by live data. Failures are silently skipped — a URL that's down doesn't break consensus, it just means all nodes fall back to the same base prompt and still agree.
+Each GenLayer validator node independently fetches the submitted evidence URLs (`gl.nondet.web.get`). If the content at those URLs is consistent across nodes (which it will be for real agency reports and contractor portals), the consensus is enriched by live data. Failures are silently skipped — a URL that's down doesn't break consensus, all nodes fall back to the same base prompt and still agree.
 
 **Why partial field matching for consensus?**
 
-Requiring verbatim agreement on AI-generated prose like `short_reason` is too strict — LLMs produce slightly different wording each run even with the same prompt. Matching only the 8 structured enum fields achieves genuine consensus on what matters (classification outcome) while tolerating natural LLM variance in reasoning prose.
+Requiring verbatim agreement on AI-generated prose like `short_reason` is too strict — LLMs produce slightly different wording each run. Matching only the 8 structured enum fields achieves genuine consensus on what matters while tolerating natural LLM variance in reasoning prose.
 
 ---
 

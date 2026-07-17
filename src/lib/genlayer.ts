@@ -17,7 +17,10 @@ function getContractAddress(): Address {
   return (process.env.NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS ?? "") as Address;
 }
 
-const EXPLORER_URL = studionet.blockExplorers?.default.url ?? "https://genlayer-explorer.vercel.app";
+const EXPLORER_URL =
+  process.env.NEXT_PUBLIC_GENLAYER_EXPLORER_URL ??
+  studionet.blockExplorers?.default.url ??
+  "https://explorer-studio.genlayer.com";
 
 // ─── Client factory ───────────────────────────────────────────────────────────
 // Pass the selected injected wallet's provider directly via config.provider so

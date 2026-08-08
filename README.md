@@ -81,11 +81,7 @@ def validator_fn(leader_result) -> bool:
 
 ### Verdict Provenance
 
-Every verdict carries a `source` field:
-- `"consensus"` — produced by `gl.vm.run_nondet_unsafe`, written by `request_infrastructure_verdict`
-- `"manual"` — produced by `store_infrastructure_verdict`, stored in `latest_manual_verdict_id`
-
-The two are fully separated. A case owner cannot overwrite `latest_verdict_id` with a manual entry.
+Every verdict carries `"source": "consensus"` — set at write time inside `request_infrastructure_verdict`. There is no owner-controlled path to write a verdict. The only way a verdict reaches `latest_verdict_id` is through `gl.vm.run_nondet_unsafe` reaching multi-validator consensus.
 
 ### Access Control in View Methods
 
@@ -149,8 +145,7 @@ def get_review_notes(self, case_id: int) -> list:
 | Method | Access | Description |
 |---|---|---|
 | `submit_case(...)` | Any wallet | Submit a new infrastructure case. Returns `case_id` |
-| `request_infrastructure_verdict(case_id)` | Case owner | Triggers GenLayer AI consensus. Validators independently classify and write a `source: consensus` verdict |
-| `store_infrastructure_verdict(case_id, ...)` | Case owner | Store a manual verdict into `latest_manual_verdict_id` — never overwrites the consensus result |
+| `request_infrastructure_verdict(case_id)` | Case owner | Triggers GenLayer AI consensus. Validators independently classify and write a `source: consensus` verdict — the only path to a verdict |
 | `add_review_note(case_id, type, summary, visibility)` | Case owner | Add reviewer comment, missing evidence flag, contractor claim, agency update, or operational note |
 | `withdraw_case(case_id)` | Case owner | Mark case as withdrawn |
 | `archive_case(case_id)` | Case owner | Archive a resolved or closed case |

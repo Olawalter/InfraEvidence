@@ -242,7 +242,6 @@ class SpanProtocol(gl.Contract):
             "created_at":                     now,
             "submitted_at":                   now,
             "latest_verdict_id":              0,
-            "latest_manual_verdict_id":       0,
         }
         self._cases[str(case_id)] = json.dumps(case)
 
@@ -524,62 +523,6 @@ class SpanProtocol(gl.Contract):
         c["status"]           = _CLASSIFICATION_STATUS.get(result["case_classification"], "under_review")
         c["latest_verdict_id"] = verdict_id
         self._cases[str(case_id)] = json.dumps(c)
-
-    @gl.public.write
-    def store_infrastructure_verdict(
-        self,
-        case_id: int,
-        case_classification: str,
-        risk_tier: str,
-        urgency: str,
-        evidence_quality: str,
-        milestone_confidence: str,
-        public_update_alignment: str,
-        specialist_inspection_need: str,
-        required_action: str,
-        confidence: int,
-        short_reason: str,
-    ) -> int:
-        c = self._load_case(case_id)
-        assert str(gl.message.sender_address) == c["owner"], \
-            "Only the case owner may store a manual verdict"
-        assert case_classification in VALID_CASE_CLASSIFICATIONS, "Invalid case_classification"
-        assert risk_tier in VALID_RISK_TIERS, "Invalid risk_tier"
-        assert urgency in VALID_URGENCY, "Invalid urgency"
-        assert evidence_quality in VALID_EVIDENCE_QUALITY, "Invalid evidence_quality"
-        assert milestone_confidence in VALID_MILESTONE_CONFIDENCE, "Invalid milestone_confidence"
-        assert public_update_alignment in VALID_PUBLIC_UPDATE_ALIGNMENT, "Invalid public_update_alignment"
-        assert specialist_inspection_need in VALID_SPECIALIST_INSPECTION_NEED, "Invalid specialist_inspection_need"
-        assert required_action in VALID_REQUIRED_ACTIONS, "Invalid required_action"
-        assert 0 <= confidence <= 100, "Confidence must be 0–100"
-
-        self._verdict_counter = u64(int(self._verdict_counter) + 1)
-        verdict_id = int(self._verdict_counter)
-
-        verdict = {
-            "verdict_id":               verdict_id,
-            "case_id":                  case_id,
-            "source":                   "manual",
-            "case_classification":      case_classification,
-            "risk_tier":                risk_tier,
-            "urgency":                  urgency,
-            "evidence_quality":         evidence_quality,
-            "milestone_confidence":     milestone_confidence,
-            "public_update_alignment":  public_update_alignment,
-            "specialist_inspection_need": specialist_inspection_need,
-            "required_action":          required_action,
-            "confidence":               confidence,
-            "short_reason":             short_reason,
-            "created_at":               _now(),
-        }
-        self._verdicts[str(verdict_id)] = json.dumps(verdict)
-
-        # Manual verdicts are stored separately — they do NOT overwrite
-        # latest_verdict_id so they cannot masquerade as consensus results.
-        c["latest_manual_verdict_id"] = verdict_id
-        self._cases[str(case_id)] = json.dumps(c)
-
-        return verdict_id
 
     # ══════════════════════════════════════════════════════════════════════════
     # Read methods

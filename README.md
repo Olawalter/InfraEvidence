@@ -3,7 +3,7 @@
 > A decentralized infrastructure reporting and AI classification protocol built on [GenLayer](https://genlayer.com). Citizens, engineers, and civic watchdogs submit evidence of infrastructure issues — potholes, structural failures, flooding, contractor claim disputes — and GenLayer's validator network reaches AI consensus on severity, urgency, and required action.
 
 **Live app:** [span-infra-evidence.vercel.app](https://span-infra-evidence.vercel.app)
-**Live contract:** [`0x11cCBAE5C2192c1F59d3d8622cd5a6b803C8900c`](https://explorer-studio.genlayer.com/address/0x11cCBAE5C2192c1F59d3d8622cd5a6b803C8900c) on **StudioNet (Chain ID 61999)**
+**Live contract:** [`0x43589cCdB0d074B4606B40D1c0b682dc1E0eC56A`](https://explorer-studio.genlayer.com/address/0x43589cCdB0d074B4606B40D1c0b682dc1E0eC56A) on **StudioNet (Chain ID 61999)**
 
 ---
 
@@ -232,7 +232,7 @@ npm install
 Create `.env.local` in the project root:
 
 ```env
-NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS=0x11cCBAE5C2192c1F59d3d8622cd5a6b803C8900c
+NEXT_PUBLIC_GENLAYER_CONTRACT_ADDRESS=0x43589cCdB0d074B4606B40D1c0b682dc1E0eC56A
 NEXT_PUBLIC_GENLAYER_RPC_URL=https://studio.genlayer.com/api
 NEXT_PUBLIC_GENLAYER_EXPLORER_URL=https://explorer-studio.genlayer.com
 ```
